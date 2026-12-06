@@ -82,6 +82,7 @@ jobs:
           echo "kubeconfig fetched successfully"
 
           # fetch lxd certs
+          mkdir -p /tmp/lxd
           curl -sk -H "X-Vault-Token: ${VAULT_TOKEN}" \
             "${VAULT_ADDR}/v1/homelab/data/lxd" > /tmp/lxd/raw.json
           jq -r '.data.data.client_cert' /tmp/lxd/raw.json > /tmp/lxd/tls.crt
