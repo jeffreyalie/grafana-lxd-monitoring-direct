@@ -14,6 +14,12 @@ on:
   #     - main
 
   workflow_dispatch:
+    inputs:
+      LINT_ONLY:
+        description: Run linting only (skip build and deployment)
+        required: true
+        type: boolean
+        default: false
 
 env:
   NAMESPACE: grafana-monitoring
@@ -34,8 +40,10 @@ jobs:
   # Job 1: Create name space secrets used within microk8s
   # ----------------------------------------------------------------
   namespace-secrets:
-    needs: yaml-linting
+    name: Create namespace secrets
+    if: ${{ !inputs.LINT_ONLY }}
     runs-on: ubuntu-latest
+    needs: yaml-linting
 
     steps:
 
@@ -87,11 +95,17 @@ jobs:
           : "${NAMESPACE:?NAMESPACE is required}"
           : "${secretNAme:?secretName is required}"
 
-          kubectl create secret generic "$secretName" -n "$NAMESPACE" \
-            --from-file=tls.crt=/tmp/lxd/tls.crt \
-            --from-file=tls.key=/tmp/lxd/tls.key \
-            --dry-run=client -o yaml | kubectl apply -f -
-            echo "$secretName created successfully"
+          for NS in $NAMESPACE; do
+            if kubectl create secret generic "$secretName" -n "$NS" \
+              --from-file=tls.crt=/tmp/lxd/tls.crt \
+              --from-file=tls.key=/tmp/lxd/tls.key \
+              --dry-run=client -o yaml | kubectl apply -f -; thann
+            echo "$secretName created successfully in $NS"
+            else
+              echo "ERROR: failed to apply $imagePullSecrets secret in $NS"
+              exit 1
+            fi
+          done
 
       - name: Cleanup
         if: always()
@@ -147,6 +161,10 @@ jobs:
 
       - name: Helm deploy
         run: |
+
+          : "${NAMESPACE:?NAMESPACE is required}"
+          : "${RELEASE_NAME:?RELEASE_NAME is required}"
+
           helm upgrade --install "$RELEASE_NAME" "$HELM_CHART_PATH" \
             --namespace "$NAMESPACE" --wait --timeout 3m
           echo "Deployment successful!"
