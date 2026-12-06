@@ -60,7 +60,7 @@ jobs:
     name: deploy helm chart
 
     needs: namespace-secrets
-    uses: admin/reusable-workflow-docker-push/.gitea/workflows/kubernetes_grafana_deploy.yaml@main
+    uses: admin/reusable-workflows-kubernetes/.gitea/workflows/kubernetes_grafana_deploy.yaml@main
     with:
       NAMESPACE: grafana-monitoring
       RELEASE_NAME: grafan-lxd-monitoring-direct
