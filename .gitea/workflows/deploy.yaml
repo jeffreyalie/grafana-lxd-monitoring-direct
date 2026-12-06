@@ -50,7 +50,7 @@ jobs:
       - name: Install kubectl
         uses: azure/setup-kubectl@v4
 
-      - name: Login to OpenBao - fetch kubeconfig - fetch lxd certs - create harbor-pull secret in namespace
+      - name: Login to OpenBao - fetch kubeconfig - fetch lxd certs - create secret in namespace
 
         env:
           VAULT_ADDR: ${{ secrets.VAULT_ADDR }}
@@ -92,7 +92,7 @@ jobs:
 
           # Create LXD secrets
           : "${NAMESPACE:?NAMESPACE is required}"
-          : "${secretNAme:?secretName is required}"
+          : "${secretName:?secretName is required}"
           for NS in $NAMESPACE; do
             if kubectl create secret generic "$secretName" -n "$NS" \
               --from-file=tls.crt=/tmp/lxd/tls.crt \
