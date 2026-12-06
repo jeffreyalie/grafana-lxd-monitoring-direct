@@ -173,8 +173,6 @@ jobs:
 
       - name: Verify rollout
         run: |
-          set -euo pipefial
-
           kubectl rollout status deployment/"$RELEASE_NAME" \
           -n "$NAMESPACE" \
           --timeout=90s
