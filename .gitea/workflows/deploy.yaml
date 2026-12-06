@@ -91,15 +91,13 @@ jobs:
           done
 
           # Create LXD secrets
-
           : "${NAMESPACE:?NAMESPACE is required}"
           : "${secretNAme:?secretName is required}"
-
           for NS in $NAMESPACE; do
             if kubectl create secret generic "$secretName" -n "$NS" \
               --from-file=tls.crt=/tmp/lxd/tls.crt \
               --from-file=tls.key=/tmp/lxd/tls.key \
-              --dry-run=client -o yaml | kubectl apply -f -; thann
+              --dry-run=client -o yaml | kubectl apply -f -; then
             echo "$secretName created successfully in $NS"
             else
               echo "ERROR: failed to apply $imagePullSecrets secret in $NS"
@@ -111,6 +109,9 @@ jobs:
         if: always()
         run: rm -rf /tmp/lxd
 
+  #--------------------------------------------------------
+  # Job 2: Deploy helm chart
+  #--------------------------------------------------------
   helm-deploy:
     name: deploy helm chart
     runs-on: ubuntu-latest

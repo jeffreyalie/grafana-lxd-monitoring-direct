@@ -1,0 +1,71 @@
+name: grafana LXD monitoring (direct) - reusable
+
+on:
+  # pull_request:
+  #   types:
+  #     - opened
+  #     - synchronize
+  #     - reopened
+  #   branches:
+  #     - main
+
+  # push:
+  #   branches:
+  #     - main
+
+  workflow_dispatch:
+    inputs:
+      LINT_ONLY:
+        description: Run linting only (skip build and deployment)
+        required: true
+        type: boolean
+        default: false
+
+env:
+  NAMESPACE: grafana-monitoring
+  RELEASE_NAME: grafan-lxd-monitoring-direct
+  HELM_CHART_PATH: "./helm-chart"
+  secretName: lxd-metrics-tls   # <---- used by scrapconfig to access lxd directly
+
+jobs:
+  # ----------------------------------------------------------------
+  # Job 0: yaml, helm and action linting
+  # ----------------------------------------------------------------
+  yaml-linting:
+    uses: admin/reusable-linting/.gitea/workflows/lint.yaml@main
+    with:
+      HELM_CHART_PATH: "./helm-chart"
+
+  # ----------------------------------------------------------------
+  # Job 1: Create name space secrets used within microk8s
+  # ----------------------------------------------------------------
+  namespace-secrets:
+    name: Create namespace secrets
+    if: ${{ !inputs.LINT_ONLY }}
+    needs: yaml-linting
+
+    uses: admin/reusable-workflows-kubernetes/.gitea/workflows/kubernetes_namespace_secrets.yaml@main
+    with:
+      secretName: lxd-metrics-tls
+      NAMESPACE: "grafana-monitoring"
+    secrets:
+      VAULT_ADDR: ${{ secrets.VAULT_ADDR }}
+      VAULT_ROLE_ID: ${{ secrets.VAULT_ROLE_ID }}
+      VAULT_SECRET_ID: ${{ secrets.VAULT_SECRET_ID }}
+
+  # --------------------------------------------------------
+  # Job 2: Deploy helm chart
+  # --------------------------------------------------------
+  helm-deploy:
+    name: deploy helm chart
+
+    needs: namespace-secrets
+    uses: admin/reusable-workflow-docker-push/.gitea/workflows/kubernetes_grafana_deploy.yaml@main
+    with:
+      NAMESPACE: grafana-monitoring
+      RELEASE_NAME: grafan-lxd-monitoring-direct
+      HELM_CHART_PATH: "./helm-chart"
+    secrets:
+      VAULT_ADDR: ${{ secrets.VAULT_ADDR }}
+      VAULT_ROLE_ID: ${{ secrets.VAULT_ROLE_ID }}
+      VAULT_SECRET_ID: ${{ secrets.VAULT_SECRET_ID }}
