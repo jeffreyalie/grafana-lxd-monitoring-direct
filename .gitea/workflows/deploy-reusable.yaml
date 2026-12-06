@@ -21,11 +21,11 @@ on:
         type: boolean
         default: false
 
-env:
-  NAMESPACE: grafana-monitoring
-  RELEASE_NAME: grafan-lxd-monitoring-direct
-  HELM_CHART_PATH: "./helm-chart"
-  secretName: lxd-metrics-tls   # <---- used by scrapconfig to access lxd directly
+# env:
+#   NAMESPACE: grafana-monitoring
+#   RELEASE_NAME: grafan-lxd-monitoring-direct
+#   HELM_CHART_PATH: "./helm-chart"
+#   secretName: lxd-metrics-tls   # <---- used by scrapconfig to access lxd directly
 
 jobs:
   # ----------------------------------------------------------------

@@ -1,83 +1,87 @@
-name: Destroy LXD monitoring (direct)
+name: Delete Deployment
 
 on:
   workflow_dispatch:
     inputs:
-      confirm:
-        description: 'Type "destroy" to confirm'
+      namespace:
+        description: '⚠️ Select namespace to uninstall deployment from'
         required: true
-        type: string
-      delete_secret:
-        description: 'Also delete the lxd-metrics-tls secret (LXD client cert copy)'
+        type: choice
+        default: '-- select --'
+        options:
+          - '-- select --'
+          - grafana-monitoring
+
+      confirm:
+        description: '⚠️ I confirm that I want to uninstall this release'
+        required: true
         type: boolean
-        default: true
+        default: false
 
 env:
-  RELEASE: grafan-lxd-monitoring-direct
-  NAMESPACE: monitoring
-  TLS_SECRET: lxd-metrics-tls
+  NAMESPACE: ${{ github.event.inputs.namespace }}
+  RELEASE_NAME: grafan-lxd-monitoring-direct
 
 jobs:
   uninstall:
-    if: ${{ github.event.inputs.confirm == 'destroy' }}
+    if: ${{ inputs.namespace != '-- select --' && inputs.confirm == true }}
     runs-on: ubuntu-latest
+
     env:
       VAULT_ADDR: ${{ secrets.VAULT_ADDR }}
       VAULT_ROLE_ID: ${{ secrets.VAULT_ROLE_ID }}
       VAULT_SECRET_ID: ${{ secrets.VAULT_SECRET_ID }}
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - uses: azure/setup-helm@v4
+      - name: Install helm
+        uses: azure/setup-helm@v4
         with:
           version: 'v3.16.4'
 
-      - uses: azure/setup-kubectl@v4
+      - name: Install kubectl
+        uses: azure/setup-kubectl@v4
 
-      - name: Fetch kubeconfig from OpenBao
+      - name: Fetch Kubeconfig from OpenBao
         run: |
-          T=$(curl -sk -X POST "${VAULT_ADDR}/v1/auth/approle/login" \
-            -d "{\"role_id\":\"${VAULT_ROLE_ID}\",\"secret_id\":\"${VAULT_SECRET_ID}\"}" \
-            | jq -r '.auth.client_token')
-          if [ -z "$T" ] || [ "$T" = "null" ]; then
-            echo "ERROR: OpenBao login failed"; exit 1
-          fi
-          echo "::add-mask::$T"
+          set -euo pipefail
 
+          : "${VAULT_ADDR:?VAULT_ADDR is required}"
+          : "${VAULT_ROLE_ID:?VAULT_ROLE_ID is required}"
+          : "${VAULT_SECRET_ID:?VAULT_SECRET_ID is required}"
+
+          # login to openbao and fetch vault token
+           VAULT_TOKEN=$(curl -fsSk -X POST "${VAULT_ADDR}/v1/auth/approle/login" \
+              -H "Content-Type: application/json" \
+              -d "{\"role_id\":\"${VAULT_ROLE_ID}\",\"secret_id\":\"${VAULT_SECRET_ID}\"}" \
+              | jq -r '.auth.client_token // empty')
+          [ -n "$VAULT_TOKEN" ] || { echo "OpenBao login failed"; exit 1; }
+          echo "::add-mask::$VAULT_TOKEN"
+
+          # fetch kubeconfig
           mkdir -p ~/.kube
-          curl -sk -H "X-Vault-Token: $T" \
+          curl -fsSk -H "X-Vault-Token: ${VAULT_TOKEN}" \
             "${VAULT_ADDR}/v1/homelab/data/microk8s" \
             | jq -r '.data.data.kubeconfig' > ~/.kube/config
           chmod 600 ~/.kube/config
-          [ -s ~/.kube/config ] || { echo "ERROR: empty kubeconfig"; exit 1; }
+          [ -s ~/.kube/config ] || { echo "empty kubeconfig"; exit 1; }
 
-      - name: Helm uninstall
+      - name: Helm Uninstall
         run: |
-          helm uninstall "${RELEASE}" \
-            --namespace "${NAMESPACE}" \
+          set -euo pipefail
+
+          : "${RELEASE_NAME:?RELEASE_NAME is required}"
+
+          # Use --wait to ensure resources are actually gone before finishing
+          helm uninstall "$RELEASE_NAME" \
+            --namespace "$NAMESPACE" \
             --wait || echo "Release not found, skipping."
-
-      - name: Cleanup leftover dashboard ConfigMap
-        run: |
-          # Removes the Grafana dashboard if it was left behind outside the release
-          kubectl delete configmap "${RELEASE}-dashboard" \
-            --namespace "${NAMESPACE}" --ignore-not-found
-
-      - name: Delete TLS secret (if requested)
-        if: ${{ github.event.inputs.delete_secret == 'true' }}
-        run: |
-          kubectl delete secret "${TLS_SECRET}" \
-            --namespace "${NAMESPACE}" --ignore-not-found
-
-      - name: Show what remains
-        if: always()
-        run: |
-          kubectl get scrapeconfig,configmap,secret -n "${NAMESPACE}" \
-            -l 'grafana_dashboard=1' || true
-          kubectl get scrapeconfig -n "${NAMESPACE}" || true
-          kubectl get secret "${TLS_SECRET}" -n "${NAMESPACE}" || true
 
       - name: Cleanup kubeconfig
         if: always()
-        run: rm -f ~/.kube/config
+        run: |
+          rm -f ~/.kube/config
+          echo "PR pipeline completed successfully"
+          echo "Add $ACCESS_URL to your /etc/hosts file to access the app in live"
