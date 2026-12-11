@@ -47,8 +47,8 @@ jobs:
 
     steps:
 
-      - name: Install kubectl
-        uses: azure/setup-kubectl@v4
+      # - name: Install kubectl
+      #   uses: azure/setup-kubectl@v4
 
       - name: Login to OpenBao - fetch kubeconfig - fetch lxd certs - create secret in namespace
 
@@ -123,13 +123,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install helm
-        uses: azure/setup-helm@v4
-        with:
-          version: 'v3.16.4'
+      # - name: Install helm
+      #   uses: azure/setup-helm@v4
+      #   with:
+      #     version: 'v3.16.4'
 
-      - name: Install kubectl
-        uses: azure/setup-kubectl@v4
+      # - name: Install kubectl
+      #   uses: azure/setup-kubectl@v4
 
       - name: login to OpenBao - fetch kubeconfig
 
