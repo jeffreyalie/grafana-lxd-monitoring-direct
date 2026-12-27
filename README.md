@@ -1,10 +1,13 @@
-# LXD Monitoring (direct via LXD API → Prometheus → Grafana)
+# LXD Monitoring (Direct via LXD API → Prometheus → Grafana)
 
 Scrapes LXD's native `/1.0/metrics` endpoint with the existing `kube-prometheus-stack` and ships a Grafana dashboard. No custom exporter and no Go app involved.
 
 Deployed to MicroK8s with Helm by a Gitea Actions workflow. Secrets come from OpenBao.
 
----
+This repository contains:
+- A Helm chart for deploying LXD monitoring components
+- Gitea Actions workflows for automated deployment and destruction
+- Grafana dashboard for visualizing LXD metrics
 
 ## Table of Contents
 
@@ -72,7 +75,7 @@ Key points:
 ## Repository Layout
 
 ```
-lxd-monitoring/
+grafana-lxd-monitoring-direct/
 ├── .gitea/
 │   └── workflows/
 │       ├── deploy.yml            # OpenBao → Secret → helm upgrade --install
@@ -153,6 +156,13 @@ curl -k --cert client.crt --key client.key \
 
 Memory, disk and network figures for VMs need the `lxd-agent` running inside the guest.
 
+### 6. Helm and Kubernetes access
+
+You must have:
+- Helm installed
+- Access to a MicroK8s cluster with monitoring namespace
+- Proper kubeconfig configured
+
 ---
 
 ## Deploy
@@ -178,6 +188,19 @@ microk8s kubectl create secret generic lxd-metrics-tls -n monitoring \
 
 helm upgrade --install grafan-lxd-monitoring-direct ./helm-chart \
   --namespace monitoring --wait --timeout 3m
+```
+
+### Deploy with custom values
+
+You can override default values when deploying:
+
+```bash
+helm upgrade --install grafan-lxd-monitoring-direct ./helm-chart \
+  --namespace monitoring \
+  --set lxd.host="10.0.0.250:8443" \
+  --set lxd.hostLabel="lxd01" \
+  --set scrape.interval="30s" \
+  --wait --timeout 3m
 ```
 
 ---
@@ -208,6 +231,15 @@ microk8s kubectl delete secret lxd-metrics-tls -n monitoring --ignore-not-found
 
 `helm uninstall` leaves the Secret behind because Helm did not create it. That is why the destroy workflow deletes it separately.
 
+### Destroy with custom options
+
+To destroy without deleting the secret:
+
+```bash
+helm uninstall grafan-lxd-monitoring-direct -n monitoring --wait
+# Secret is kept for potential quick redeploy
+```
+
 ---
 
 ## Verify
@@ -231,6 +263,21 @@ Quick PromQL checks:
 ```
 up{lxd_host="lxd01"}
 lxd_procs_total
+```
+
+### Verify deployment status
+
+Check the status of deployed components:
+
+```bash
+# Check scrapeconfig details
+microk8s kubectl describe scrapeconfig grafan-lxd-monitoring-direct -n monitoring
+
+# Check if dashboard was imported properly
+microk8s kubectl get configmap -n monitoring -l grafana_dashboard=1
+
+# Check Helm release status
+helm status grafan-lxd-monitoring-direct -n monitoring
 ```
 
 ---
@@ -260,6 +307,13 @@ lxd_procs_total
 - The ScrapeConfig uses `insecureSkipVerify: true` because LXD's server cert is self-signed. The client cert is still verified by LXD.
 - Never commit certs, keys, role IDs or secret IDs. Use placeholders in docs.
 
+## Security Best Practices
+
+1. **Use metrics-only certificates** when possible for least privilege access
+2. **Regularly rotate** LXD certificates and update them in OpenBao
+3. **Monitor access logs** to detect unauthorized usage of monitoring components
+4. **Restrict Kubernetes RBAC permissions** to only what's necessary for the monitoring components
+
 ---
 
 ## Troubleshooting
@@ -281,6 +335,12 @@ Useful commands:
 microk8s kubectl describe scrapeconfig grafan-lxd-monitoring-direct -n monitoring
 microk8s kubectl logs -n monitoring -l app.kubernetes.io/name=grafana -c grafana-sc-dashboard
 helm get values grafan-lxd-monitoring-direct -n monitoring
+
+# Debug the secret
+microk8s kubectl get secret lxd-metrics-tls -n monitoring -o yaml
+
+# Check Prometheus target status
+microk8s kubectl port-forward svc/prometheus-operated -n monitoring 9090:9090
 ```
 
 ---
@@ -291,3 +351,5 @@ helm get values grafan-lxd-monitoring-direct -n monitoring
 - [ ] `PrometheusRule` alerts: instance stopped, filesystem over 85%, scrape target down
 - [ ] Multiple LXD hosts (extra `staticConfigs` targets)
 - [ ] Automatic cert refresh (CronJob or External Secrets Operator)
+- [ ] Integration with alertmanager for notifications
+- [ ] Additional dashboard panels for storage and network metrics
