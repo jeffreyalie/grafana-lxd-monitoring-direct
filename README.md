@@ -1,5 +1,7 @@
 # LXD Monitoring (Direct via LXD API → Prometheus → Grafana)
 
+![LXD monitoring](images/lxd-native.png)
+
 Scrapes LXD's native `/1.0/metrics` endpoint with the existing `kube-prometheus-stack` and ships a Grafana dashboard. No custom exporter and no Go app involved.
 
 Deployed to MicroK8s with Helm by a Gitea Actions workflow. Secrets come from OpenBao.
